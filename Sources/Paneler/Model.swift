@@ -98,8 +98,19 @@ final class Model: ObservableObject {
     @Published var displays: [DisplayRow] = []
     /// Connected displays with their frames, for drawing positions to scale.
     @Published var screens: [DisplayInfo] = []
+    /// The Settings pages visited, for Back and Forward (⌘[ / ⌘], a mouse's
+    /// side buttons, trackpad swipes: NavInput).
+    @Published private(set) var pages = NavHistory(Page.positions)
     /// The Settings page showing; the Health page and the menu can change it.
-    @Published var page: Page = .positions
+    /// Going to a page is a new place in Back and Forward.
+    var page: Page {
+        get { pages.current }
+        set { if newValue != pages.current { pages.go(to: newValue) } }
+    }
+    func goBack() { if pages.canGoBack { pages.goBack() } }
+    func goForward() { if pages.canGoForward { pages.goForward() } }
+    func go(_ direction: NavDirection) { direction == .back ? goBack() : goForward() }
+    func can(_ direction: NavDirection) -> Bool { direction == .back ? pages.canGoBack : pages.canGoForward }
     /// The last `doctor` answer, for the Health page and its sidebar badge.
     @Published var health: Health?
     @Published var accessibility = AXIsProcessTrusted()
