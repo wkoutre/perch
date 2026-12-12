@@ -68,6 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
+        // Back and Forward through the Settings pages, as in Finder and
+        // browsers. The mouse's side buttons and trackpad swipes do the same (NavInput).
+        let back = item("Back", #selector(goBack(_:)), "["), forward = item("Forward", #selector(goForward(_:)), "]")
+        back.target = self
+        forward.target = self
+        _ = submenu("Go", [back, forward])
         let window = submenu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             // Same as the red button: the window closes and Paneler keeps running.
@@ -121,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dragSnap = DragSnap(model: model)
         _ = Updater.shared
         setUpMainMenu()
+        NavInput.install(model: model) { [weak self] in self?.settingsWindow }
         setUpStatusItem()
         model.reload()
         tourWatch = tour.objectWillChange.sink { [weak self] in
@@ -374,6 +381,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showTourAction() { showTour(tour.news.isEmpty ? .replay : .whatsNew) }
 
     @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc func goBack(_ sender: Any?) { model.goBack() }
+    @objc func goForward(_ sender: Any?) { model.goForward() }
 
     @objc private func newPositionAction() { newPosition() }
 
@@ -664,5 +674,17 @@ final class AppHost: AgentHost, @unchecked Sendable {
         }
         let onPath = shellPath.map { $0.split(separator: ":").contains(Substring(bin.path)) }
         return InstalledCommand(path: link.path, target: helper.path, onPath: onPath)
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    /// Back and Forward only while Settings is in front with somewhere to go
+    /// and no sheet over it; every other item stays as it was.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(goBack(_:)): NavInput.available(in: settingsWindow) && model.can(.back)
+        case #selector(goForward(_:)): NavInput.available(in: settingsWindow) && model.can(.forward)
+        default: true
+        }
     }
 }
